@@ -111,9 +111,6 @@ class MitmActivity : AppCompatActivity() {
         val url = URL("https://www.baidu.com")
         // 创建HttpURLConnection对象
         val connection: HttpsURLConnection = url.openConnection() as HttpsURLConnection
-        // 设置主机名验证器，但是这里不做任何验证
-        connection.hostnameVerifier = HostnameVerifier { hostname, session -> true }
-
         // 发起连接
         connection.connect()
 
