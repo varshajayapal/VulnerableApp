@@ -79,7 +79,6 @@ class MitmActivity : AppCompatActivity() {
         // 创建HttpURLConnection对象
         val connection: HttpsURLConnection = url.openConnection() as HttpsURLConnection
         // 设置信任所有主机名
-        connection.hostnameVerifier = ALLOW_ALL_HOSTNAME_VERIFIER
 
         // 发起连接
         connection.connect()
@@ -181,9 +180,6 @@ class MitmActivity : AppCompatActivity() {
         // 创建HttpURLConnection对象
         val connection: HttpsURLConnection = url.openConnection() as HttpsURLConnection
 
-        // 设置SSLContext，不校验证书
-        connection.sslSocketFactory = getSSLSocketFactory()
-
         // 发起连接
         connection.connect()
 
@@ -208,35 +204,4 @@ class MitmActivity : AppCompatActivity() {
 
     }
 
-    @Throws(java.lang.Exception::class)
-    fun getSSLSocketFactory(): SSLSocketFactory? {
-        val trustAllCerts: Array<TrustManager> = arrayOf<TrustManager>(object : X509TrustManager {
-            @Throws(CertificateException::class)
-            override fun checkClientTrusted(
-                chain: Array<X509Certificate?>?,
-                authType: String?
-            ) {
-                // do nothing, 接收任意客户端证书
-            }
-
-            @Throws(CertificateException::class)
-            override fun checkServerTrusted(
-                chain: Array<X509Certificate?>?,
-                authType: String?
-            ) {
-                // do nothing, 接收任意服务端证书
-            }
-
-            override fun getAcceptedIssuers(): Array<X509Certificate?> =
-                arrayOfNulls<X509Certificate>(0)
-
-        })
-        val sslContext: SSLContext = SSLContext.getInstance("TLS")
-        sslContext.init(
-            null, trustAllCerts,
-            SecureRandom()
-        )
-        return sslContext
-            .getSocketFactory()
-    }
 }
