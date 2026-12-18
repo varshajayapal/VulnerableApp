@@ -1,5 +1,6 @@
 package com.forgo7ten.vulnerableapp.view
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -7,9 +8,12 @@ import android.widget.Toast
 import androidx.core.view.GravityCompat
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.forgo7ten.vulnerableapp.BuildConfig
 import com.forgo7ten.vulnerableapp.ConstValue.vulnerabilities
 import com.forgo7ten.vulnerableapp.R
+import com.forgo7ten.vulnerableapp.SecurityUtils
 import com.forgo7ten.vulnerableapp.databinding.ActivityMainBinding
+import com.forgo7ten.vulnerableapp.utils.SecurityUtils
 import com.forgo7ten.vulnerableapp.view.adapter.VulnerabilitiesAdapter
 
 /**
@@ -22,10 +26,24 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!BuildConfig.DEBUG && SecurityUtils.isDeveloperOptionsEnabled(this)) {
+            finishAffinity()
+            return
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // 初始化视图
         initViews()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 非debug构建下，检测到ADB开启时退出应用
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0 &&
+            SecurityUtils.isAdbEnabled(this)
+        ) {
+            finishAffinity()
+        }
     }
 
     /**

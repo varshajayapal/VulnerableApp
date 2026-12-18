@@ -10,6 +10,9 @@ import android.app.Application
 class App() : Application() {
     override fun onCreate() {
         super.onCreate()
+        if (HookingDetector.isHooked(this)) {
+            throw SecurityException("Dynamic instrumentation detected")
+        }
         // 保存全局Context
         ConstValue.appContext = this
         ConstValue.initVulnerabilities()
