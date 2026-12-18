@@ -1,0 +1,110 @@
+name: Build
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      riskThreshold:
+        description: "Risk Threshold"
+        required: false
+        default: CRITICAL
+      environment:
+        description: "Appknox environment"
+        required: false
+        default: staging
+        type: choice
+        options:
+          - production
+          - staging
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  RISK_THRESHOLD: CRITICAL
+  # production (default, and for push builds) or staging, chosen when running the workflow manually.
+  # The staging branch never falls back to the production token: an empty staging secret fails the token check.
+  APPKNOX_ACCESS_TOKEN: ${{ inputs.environment == 'staging' && secrets.APPKNOX_STAGING_ACCESS_TOKEN || inputs.environment != 'staging' && secrets.APPKNOX_ACCESS_TOKEN || '' }}
+  APPKNOX_API_HOST: ${{ inputs.environment == 'staging' && 'https://autofix.staging.appknox.io/' || 'https://api.appknox.com/' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set risk threshold for push
+        if: github.event_name != 'workflow_dispatch'
+        run: echo "RISK_THRESHOLD=${{ env.RISK_THRESHOLD }}" >> $GITHUB_ENV
+      - name: Set risk threshold for workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "RISK_THRESHOLD=${{ github.event.inputs.riskThreshold }}" >> $GITHUB_ENV
+      # AGP 7.4.1 / Gradle 7.5 run on JDK 11 or 17; the runner ships the Android SDK.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # The repo also has attackapp (an attacker demo); only the vulnerable app is built and scanned.
+      - name: Build the APK
+        timeout-minutes: 30
+        run: |
+          chmod +x gradlew
+          ./gradlew :vulnerableapp:assembleDebug --no-daemon
+      - name: List built APKs
+        run: find vulnerableapp/build/outputs -name "*.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vulnerableapp.apk
+          path: vulnerableapp/build/outputs/apk/debug/vulnerableapp-debug.apk
+      - name: Check Appknox access token
+        run: |
+          if [ -z "${APPKNOX_ACCESS_TOKEN}" ]; then
+            echo "::error::APPKNOX_ACCESS_TOKEN is empty. Add it (APPKNOX_ACCESS_TOKEN for production, APPKNOX_STAGING_ACCESS_TOKEN for staging) under Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Checkout appknox-go
+        uses: actions/checkout@v4
+        with:
+          repository: appknox/appknox-go
+          ref: feature/knoxfixer
+          path: appknox-go
+      - name: Build appknox CLI
+        working-directory: appknox-go
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          go build -o "$GITHUB_WORKSPACE/bin/appknox" .
+      - name: Upload app and run Appknox cicheck
+        id: appknox_scan
+        continue-on-error: true
+        run: |
+          # The CLI prints some errors to stdout, so show the captured output on failure.
+          if ! OUTPUT=$(./bin/appknox upload vulnerableapp/build/outputs/apk/debug/vulnerableapp-debug.apk --knoxiq); then
+            echo "$OUTPUT"
+            echo "::error::appknox upload failed"
+            exit 1
+          fi
+          FILE_ID=$(printf '%s' "$OUTPUT" | tail -n 1 | tr -d '[:space:]')
+          if ! [[ "$FILE_ID" =~ ^[0-9]+$ ]]; then
+            echo "$OUTPUT"
+            echo "::error::appknox upload did not return a numeric file ID"
+            exit 1
+          fi
+          echo "Uploaded file id: $FILE_ID"
+          echo "file_id=$FILE_ID" >> "$GITHUB_OUTPUT"
+          ./bin/appknox cicheck "$FILE_ID" --risk-threshold "${RISK_THRESHOLD}"
+      - name: Run Appknox autofix
+        if: steps.appknox_scan.outputs.file_id != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./bin/appknox autofix --file-id "${{ steps.appknox_scan.outputs.file_id }}"
+      - name: Fail if cicheck found issues
+        if: steps.appknox_scan.outcome == 'failure'
+        run: exit 1

@@ -1,0 +1,68 @@
+name: Autofix
+on:
+  workflow_dispatch:
+    inputs:
+      fileId:
+        description: "Appknox file ID to run autofix on"
+        required: true
+        type: string
+      environment:
+        description: "Appknox environment"
+        required: false
+        default: staging
+        type: choice
+        options:
+          - production
+          - staging
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  # production (default, and for push builds) or staging, chosen when running the workflow manually.
+  # The staging branch never falls back to the production token: an empty staging secret fails the token check.
+  APPKNOX_ACCESS_TOKEN: ${{ inputs.environment == 'staging' && secrets.APPKNOX_STAGING_ACCESS_TOKEN || inputs.environment != 'staging' && secrets.APPKNOX_ACCESS_TOKEN || '' }}
+  APPKNOX_API_HOST: ${{ inputs.environment == 'staging' && 'https://autofix.staging.appknox.io/' || 'https://api.appknox.com/' }}
+
+jobs:
+  autofix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Appknox access token
+        run: |
+          if [ -z "${APPKNOX_ACCESS_TOKEN}" ]; then
+            echo "::error::APPKNOX_ACCESS_TOKEN is empty. Add it (APPKNOX_ACCESS_TOKEN for production, APPKNOX_STAGING_ACCESS_TOKEN for staging) under Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+      - name: Validate file ID
+        env:
+          FILE_ID: ${{ inputs.fileId }}
+        run: |
+          if ! [[ "$FILE_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::fileId must be a numeric Appknox file ID, got: '$FILE_ID'"
+            exit 1
+          fi
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Checkout appknox-go
+        uses: actions/checkout@v4
+        with:
+          repository: appknox/appknox-go
+          ref: feature/knoxfixer
+          path: appknox-go
+      - name: Build appknox CLI
+        working-directory: appknox-go
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          go build -o "$GITHUB_WORKSPACE/bin/appknox" .
+      - name: Run Appknox autofix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FILE_ID: ${{ inputs.fileId }}
+        run: |
+          set -euo pipefail
+          ./bin/appknox autofix --file-id "$FILE_ID"
