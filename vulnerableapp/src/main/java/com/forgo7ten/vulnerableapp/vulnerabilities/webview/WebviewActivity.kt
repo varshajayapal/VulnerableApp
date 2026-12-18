@@ -82,7 +82,7 @@ class WebviewActivity : AppCompatActivity() {
         binding.webview.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = true
-            allowFileAccessFromFileURLs = true
+            allowFileAccessFromFileURLs = false
         }
     }
 

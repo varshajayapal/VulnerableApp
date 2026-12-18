@@ -21,6 +21,9 @@ class DirectoryTraversalProvider : ContentProvider() {
         uri.path?.let {
             // 并没有对路径进行校验，而是直接拼接到文件系统的路径中，导致了文件目录遍历漏洞
             val file = File(context!!.filesDir, it)
+            if (!file.canonicalPath.startsWith(context!!.filesDir.canonicalPath + File.separator)) {
+                throw SecurityException("Path traversal attempt detected: $uri")
+            }
             // 默认的根路径是/data/data/packagename/files
             Log.d(TAG, "openFile: ${file.absolutePath}")
             if (file.exists()) {

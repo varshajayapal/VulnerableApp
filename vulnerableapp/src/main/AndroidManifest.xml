@@ -7,21 +7,24 @@
     <!-- Android10以上通过usesCleartextTraffic设置允许非加密的HTTP请求，不安全 -->
     <application
         android:name=".App"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.VulnerableApp"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
+        tools:replace="android:allowBackup,android:usesCleartextTraffic"
         tools:targetApi="31">
         <activity
             android:name=".vulnerabilities.mitm.MitmActivity"
             android:exported="false" />
         <activity
             android:name=".vulnerabilities.webview.WebviewActivity"
-            android:exported="true">
+            android:exported="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -39,7 +42,7 @@
             android:name=".vulnerabilities.provider_directory_traversal.DirectoryTraversalProvider"
             android:authorities="com.forgo7ten.vulnerableapp.DirectoryTraversalProvider"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
         <!-- 添加了【ContentProvider URI授权不当 】漏洞的利用条件，grantUriPermissions设置为true -->
         <provider
             android:name=".vulnerabilities.improperuriauthorization.ImproperProvider"
@@ -50,7 +53,9 @@
         <!-- 该Activity用于不经校验的转发intent-->
         <activity
             android:name=".vulnerabilities.StartActivity"
-            android:exported="true">
+            android:exported="false"
+            android:taskAffinity=""
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="com.forgo7ten.vulnerableapp.STARTACTIVITY" />
 
@@ -67,7 +72,8 @@
         <activity
             android:name=".view.MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -76,7 +82,9 @@
         </activity>
         <activity
             android:name=".vulnerabilities.denialservice.DenialServiceActivity"
-            android:exported="true">
+            android:exported="false"
+            android:taskAffinity=""
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="com.forgo7ten.vulnerabilities.DENIALSERVICE" />
 
